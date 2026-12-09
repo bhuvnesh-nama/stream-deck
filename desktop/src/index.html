@@ -1004,6 +1004,9 @@
       if (!picked) return;
       if (mode === 'phone') {
         document.getElementById('pk-target').value = 'App: ' + picked.path;
+        if (picked.iconData) {
+          updateIconPreview(picked.iconData);
+        }
         const titleEl = document.getElementById('pk-title');
         if (!titleEl.value.trim() || titleEl.value === 'New Action' || titleEl.value === 'YouTube') {
           titleEl.value = picked.name;
@@ -1062,21 +1065,23 @@
       ).join('');
     }
 
-    function pickInstalledApp(filteredIdx, query) {
+    async function pickInstalledApp(filteredIdx, query) {
       const list = query
         ? installedApps.filter(a => a.name.toLowerCase().includes(query))
         : installedApps;
       const picked = list[filteredIdx];
       if (!picked) return;
+      closeAppsModal();
       if (appsModalTarget === 'phone') {
         document.getElementById('pk-target').value = 'App: ' + picked.path;
         document.getElementById('pk-title').value = picked.name;
+        const iconUri = await invoke('extract_app_icon', { path: picked.path });
+        if (iconUri) updateIconPreview(iconUri);
       } else {
         document.getElementById('mc-type').value = 'app';
         document.getElementById('mc-cmd').value = picked.path;
         document.getElementById('mc-label').value = picked.name;
       }
-      closeAppsModal();
     }
 
     async function clearLogs() {

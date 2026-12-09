@@ -577,6 +577,57 @@ fn execute_pc_action(
 pub struct InstalledAppInfo {
     pub name: String,
     pub path: String,
+    pub icon_data: Option<String>,
+}
+
+#[cfg(target_os = "windows")]
+fn extract_windows_icon_base64(path: &str) -> Option<String> {
+    let escaped = path.replace('\'', "''");
+    let ps = format!(
+        r#"
+Add-Type -AssemblyName System.Drawing
+$p = '{}'
+if ($p -like '*.lnk') {{
+  $sh = New-Object -ComObject WScript.Shell
+  $target = $sh.CreateShortcut($p).TargetPath
+  if ($target -and (Test-Path $target)) {{ $p = $target }}
+}}
+if (Test-Path $p) {{
+  $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($p)
+  if ($ico) {{
+    $bmp = $ico.ToBitmap()
+    $ms = New-Object System.IO.MemoryStream
+    $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+    $b64 = [Convert]::ToBase64String($ms.ToArray())
+    Write-Output "data:image/png;base64,$b64"
+  }}
+}}
+"#,
+        escaped
+    );
+    let out = Command::new("powershell")
+        .args(["-NoProfile", "-Command", &ps])
+        .output()
+        .ok()?;
+    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if s.starts_with("data:image/png;base64,") {
+        Some(s)
+    } else {
+        None
+    }
+}
+
+#[tauri::command]
+async fn extract_app_icon(path: String) -> Result<Option<String>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let res = tokio::task::spawn_blocking(move || extract_windows_icon_base64(&path))
+            .await
+            .map_err(|e| e.to_string())?;
+        return Ok(res);
+    }
+    #[cfg(not(target_os = "windows"))]
+    Ok(None)
 }
 
 #[tauri::command]
@@ -610,9 +661,15 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
             .and_then(|s| s.to_str())
             .unwrap_or("App")
             .to_string();
+        let icon_path = selected.clone();
+        let icon_data = tokio::task::spawn_blocking(move || extract_windows_icon_base64(&icon_path))
+            .await
+            .ok()
+            .flatten();
         return Ok(Some(InstalledAppInfo {
             name,
             path: selected,
+            icon_data,
         }));
     }
     #[cfg(not(target_os = "windows"))]
@@ -687,6 +744,7 @@ foreach ($item in $items) {
                     apps.push(InstalledAppInfo {
                         name: n.to_string(),
                         path: p.to_string(),
+                        icon_data: None,
                     });
                 }
             }
@@ -1231,6 +1289,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_state,
             browse_app,
+            extract_app_icon,
             browse_sound_file,
             list_installed_apps,
             regenerate_pin,

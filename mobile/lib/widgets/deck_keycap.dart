@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/deck_models.dart';
@@ -50,28 +51,40 @@ class DeckKeycap extends StatelessWidget {
         HapticFeedback.heavyImpact();
         onEditTap();
       },
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Expanded(
-            child: Center(
-              child: _buildMinimalVisual(context, active, accent),
+      child: Container(
+        decoration: isEditMode
+            ? BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: DeckTheme.creatorPurple.withValues(alpha: 0.45),
+                  width: 1,
+                ),
+              )
+            : null,
+        padding: isEditMode ? const EdgeInsets.all(4) : EdgeInsets.zero,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Center(
+                child: _buildMinimalVisual(context, active, accent),
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            item.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: DeckTheme.textSecondary,
-              height: 1.1,
+            const SizedBox(height: 6),
+            Text(
+              item.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: DeckTheme.textPrimary.withValues(alpha: 0.88),
+                height: 1.1,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -98,10 +111,42 @@ class DeckKeycap extends StatelessWidget {
         if (item.iconBytes != null) {
           return Image.memory(
             item.iconBytes!,
-            width: 38,
-            height: 38,
+            width: 42,
+            height: 42,
             fit: BoxFit.contain,
           );
+        }
+        switch (item.iconName) {
+          case 'youtube':
+            return const SizedBox(
+              width: 44,
+              height: 30,
+              child: CustomPaint(painter: _YouTubeLogoPainter()),
+            );
+          case 'chrome':
+            return const SizedBox(
+              width: 38,
+              height: 38,
+              child: CustomPaint(painter: _ChromeLogoPainter()),
+            );
+          case 'obs':
+            return const SizedBox(
+              width: 38,
+              height: 38,
+              child: CustomPaint(painter: _ObsLogoPainter()),
+            );
+          case 'spotify':
+            return const SizedBox(
+              width: 38,
+              height: 38,
+              child: CustomPaint(painter: _SpotifyLogoPainter()),
+            );
+          case 'discord':
+            return const SizedBox(
+              width: 38,
+              height: 38,
+              child: CustomPaint(painter: _DiscordLogoPainter()),
+            );
         }
         return Icon(
           item.icon,
@@ -180,4 +225,130 @@ class DeckKeycap extends StatelessWidget {
       ],
     );
   }
+}
+
+class _YouTubeLogoPainter extends CustomPainter {
+  const _YouTubeLogoPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(9),
+    );
+    canvas.drawRRect(rect, Paint()..color = const Color(0xFFFF0033));
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final path = Path()
+      ..moveTo(cx - 4.5, cy - 6.5)
+      ..lineTo(cx + 7.5, cy)
+      ..lineTo(cx - 4.5, cy + 6.5)
+      ..close();
+    canvas.drawPath(path, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _ChromeLogoPainter extends CustomPainter {
+  const _ChromeLogoPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final r = size.shortestSide / 2;
+    final rect = Rect.fromCircle(center: center, radius: r);
+    canvas.drawArc(rect, -2.6, 2.1, true, Paint()..color = const Color(0xFFEA4335));
+    canvas.drawArc(rect, -0.5, 2.1, true, Paint()..color = const Color(0xFFFBBC05));
+    canvas.drawArc(rect, 1.6, 2.1, true, Paint()..color = const Color(0xFF34A853));
+    canvas.drawCircle(center, r * 0.44, Paint()..color = Colors.white);
+    canvas.drawCircle(center, r * 0.34, Paint()..color = const Color(0xFF4285F4));
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _ObsLogoPainter extends CustomPainter {
+  const _ObsLogoPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final r = size.shortestSide / 2;
+    canvas.drawCircle(center, r, Paint()..color = const Color(0xFF1E222B));
+    canvas.drawCircle(
+      center,
+      r - 1,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..color = Colors.white.withValues(alpha: 0.8),
+    );
+    final bladePaint = Paint()..color = Colors.white;
+    for (var i = 0; i < 3; i++) {
+      final angle = -math.pi / 2 + i * (2 * math.pi / 3);
+      final bx = center.dx + math.cos(angle) * (r * 0.42);
+      final by = center.dy + math.sin(angle) * (r * 0.42);
+      canvas.drawCircle(Offset(bx, by), r * 0.25, bladePaint);
+    }
+    canvas.drawCircle(center, r * 0.2, Paint()..color = const Color(0xFF1E222B));
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _SpotifyLogoPainter extends CustomPainter {
+  const _SpotifyLogoPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final r = size.shortestSide / 2;
+    canvas.drawCircle(center, r, Paint()..color = const Color(0xFF1DB954));
+    final arcPaint = Paint()
+      ..color = const Color(0xFF0E0F12)
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 3; i++) {
+      arcPaint.strokeWidth = 2.6 - i * 0.35;
+      final rad = r * (0.72 - i * 0.17);
+      final rect = Rect.fromCircle(
+        center: Offset(center.dx, center.dy + r * 0.22),
+        radius: rad,
+      );
+      canvas.drawArc(rect, -2.2, 1.25, false, arcPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _DiscordLogoPainter extends CustomPainter {
+  const _DiscordLogoPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(10),
+    );
+    canvas.drawRRect(rect, Paint()..color = const Color(0xFF5865F2));
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final body = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: Offset(cx, cy), width: 22, height: 15),
+      const Radius.circular(6),
+    );
+    canvas.drawRRect(body, Paint()..color = Colors.white);
+    final eyePaint = Paint()..color = const Color(0xFF5865F2);
+    canvas.drawCircle(Offset(cx - 4.2, cy), 2.3, eyePaint);
+    canvas.drawCircle(Offset(cx + 4.2, cy), 2.3, eyePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -143,7 +143,7 @@ class _StreamDeskHomeState extends State<StreamDeskHome> {
       id: id,
       title: title,
       icon: _iconFor(id, iconName, target, type),
-      iconName: iconName,
+      iconName: iconName == 'auto' ? _inferIconName(id, target) : iconName,
       iconBytes: iconBytes,
       accentColor: color,
       type: type,
@@ -153,6 +153,16 @@ class _StreamDeskHomeState extends State<StreamDeskHome> {
       colSpan: 1,
       rowSpan: 1,
     );
+  }
+
+  String _inferIconName(String id, String target) {
+    final lower = '${id.toLowerCase()} ${target.toLowerCase()}';
+    if (lower.contains('youtube')) return 'youtube';
+    if (lower.contains('chrome')) return 'chrome';
+    if (lower.contains('obs')) return 'obs';
+    if (lower.contains('spotify')) return 'spotify';
+    if (lower.contains('discord')) return 'discord';
+    return 'auto';
   }
 
   IconData _iconFor(
@@ -745,6 +755,34 @@ class _StreamDeskHomeState extends State<StreamDeskHome> {
                   ],
                 ),
               ),
+
+              // Subtle page dots when multiple pages exist
+              if (_pages.length > 1)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 8,
+                  child: IgnorePointer(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (var i = 0; i < _pages.length; i++)
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            width: i == _currentPageIndex ? 14 : 5,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: i == _currentPageIndex
+                                  ? _pages[i].accentColor
+                                  : DeckTheme.keycapBorder,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
 
               if (_hudMessage != null)
                 Positioned(

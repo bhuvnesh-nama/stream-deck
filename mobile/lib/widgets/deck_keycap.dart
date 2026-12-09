@@ -5,7 +5,7 @@ import '../models/deck_models.dart';
 import '../theme/deck_theme.dart';
 import 'rotary_knob.dart';
 
-class DeckKeycap extends StatelessWidget {
+class DeckKeycap extends StatefulWidget {
   const DeckKeycap({
     super.key,
     required this.item,
@@ -28,31 +28,52 @@ class DeckKeycap extends StatelessWidget {
   final ValueChanged<int>? onCounterChanged;
 
   @override
+  State<DeckKeycap> createState() => _DeckKeycapState();
+}
+
+class _DeckKeycapState extends State<DeckKeycap> {
+  bool _isPressed = false;
+
+  void _setPressed(bool pressed) {
+    if (widget.isLocked && !widget.isEditMode) return;
+    if (_isPressed != pressed) {
+      setState(() => _isPressed = pressed);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final item = widget.item;
     final active = item.isActive;
     final accent = item.accentColor;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onTapDown: (_) {
+        _setPressed(true);
+        HapticFeedback.lightImpact();
+      },
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
       onTap: () {
-        if (isEditMode) {
+        if (widget.isEditMode) {
           HapticFeedback.selectionClick();
-          onEditTap();
+          widget.onEditTap();
           return;
         }
-        if (isLocked) {
+        if (widget.isLocked) {
           HapticFeedback.heavyImpact();
           return;
         }
-        HapticFeedback.mediumImpact();
-        onTap();
+        widget.onTap();
       },
       onLongPress: () {
+        _setPressed(false);
         HapticFeedback.heavyImpact();
-        onEditTap();
+        widget.onEditTap();
       },
       child: Container(
-        decoration: isEditMode
+        decoration: widget.isEditMode
             ? BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
@@ -61,26 +82,39 @@ class DeckKeycap extends StatelessWidget {
                 ),
               )
             : null,
-        padding: isEditMode ? const EdgeInsets.all(4) : EdgeInsets.zero,
+        padding: widget.isEditMode ? const EdgeInsets.all(4) : EdgeInsets.zero,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
-              child: Center(
-                child: _buildMinimalVisual(context, active, accent),
+            Flexible(
+              child: AnimatedOpacity(
+                opacity: _isPressed ? 0.72 : 1.0,
+                duration: const Duration(milliseconds: 90),
+                curve: Curves.easeOut,
+                child: AnimatedScale(
+                  scale: _isPressed ? 0.90 : 1.0,
+                  duration: const Duration(milliseconds: 110),
+                  curve: Curves.easeOutCubic,
+                  child: _buildMinimalVisual(context, active, accent),
+                ),
               ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              item.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: DeckTheme.textPrimary.withValues(alpha: 0.88),
-                height: 1.1,
+            const SizedBox(height: 4),
+            AnimatedOpacity(
+              opacity: _isPressed ? 0.65 : 1.0,
+              duration: const Duration(milliseconds: 90),
+              child: Text(
+                item.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w500,
+                  color: DeckTheme.textPrimary.withValues(alpha: 0.85),
+                  height: 1.05,
+                ),
               ),
             ),
           ],
@@ -90,17 +124,18 @@ class DeckKeycap extends StatelessWidget {
   }
 
   Widget _buildMinimalVisual(BuildContext context, bool active, Color accent) {
+    final item = widget.item;
     switch (item.type) {
       case DeckItemType.knob:
         return RotaryKnob(
           value: item.value,
           accentColor: accent,
           isActive: item.isActive,
-          isLocked: isLocked || isEditMode,
+          isLocked: widget.isLocked || widget.isEditMode,
           compact: item.colSpan == 1 && item.rowSpan == 1,
           centerIcon: item.icon,
-          onChanged: (v) => onSliderChanged?.call(v),
-          onTapCenter: onTap,
+          onChanged: (v) => widget.onSliderChanged?.call(v),
+          onTapCenter: widget.onTap,
         );
       case DeckItemType.slider:
         return _buildSliderVisual(accent);
@@ -111,46 +146,46 @@ class DeckKeycap extends StatelessWidget {
         if (item.iconBytes != null) {
           return Image.memory(
             item.iconBytes!,
-            width: 42,
-            height: 42,
+            width: 32,
+            height: 32,
             fit: BoxFit.contain,
           );
         }
         switch (item.iconName) {
           case 'youtube':
             return const SizedBox(
-              width: 44,
-              height: 30,
+              width: 34,
+              height: 24,
               child: CustomPaint(painter: _YouTubeLogoPainter()),
             );
           case 'chrome':
             return const SizedBox(
-              width: 38,
-              height: 38,
+              width: 30,
+              height: 30,
               child: CustomPaint(painter: _ChromeLogoPainter()),
             );
           case 'obs':
             return const SizedBox(
-              width: 38,
-              height: 38,
+              width: 30,
+              height: 30,
               child: CustomPaint(painter: _ObsLogoPainter()),
             );
           case 'spotify':
             return const SizedBox(
-              width: 38,
-              height: 38,
+              width: 30,
+              height: 30,
               child: CustomPaint(painter: _SpotifyLogoPainter()),
             );
           case 'discord':
             return const SizedBox(
-              width: 38,
-              height: 38,
+              width: 30,
+              height: 30,
               child: CustomPaint(painter: _DiscordLogoPainter()),
             );
         }
         return Icon(
           item.icon,
-          size: 36,
+          size: 28,
           color: active ? accent : DeckTheme.textPrimary,
           shadows: const [
             Shadow(
@@ -169,6 +204,7 @@ class DeckKeycap extends StatelessWidget {
   }
 
   Widget _buildSliderVisual(Color accent) {
+    final item = widget.item;
     final percent = (item.value * 100).round();
 
     return Column(
@@ -188,14 +224,14 @@ class DeckKeycap extends StatelessWidget {
             builder: (context, constraints) {
               return GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onVerticalDragUpdate: isLocked || isEditMode
+                onVerticalDragUpdate: widget.isLocked || widget.isEditMode
                     ? null
                     : (details) {
                         final height = constraints.maxHeight;
                         if (height <= 0) return;
                         final delta = -details.delta.dy / height;
                         final next = (item.value + delta).clamp(0.0, 1.0);
-                        onSliderChanged?.call(next);
+                        widget.onSliderChanged?.call(next);
                       },
                 child: Center(
                   child: Container(

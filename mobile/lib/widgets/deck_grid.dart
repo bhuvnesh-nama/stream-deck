@@ -37,10 +37,10 @@ class DeckGrid extends StatelessWidget {
         const columns = 5;
         const rows = 2;
 
-        const horizontalPadding = 36.0;
-        const verticalPadding = 24.0;
-        const colSpacing = 22.0;
-        const rowSpacing = 18.0;
+        const horizontalPadding = 32.0;
+        const verticalPadding = 10.0;
+        const colSpacing = 18.0;
+        const rowSpacing = 12.0;
 
         final cellWidth =
             (width - (horizontalPadding * 2) - (colSpacing * (columns - 1))) /

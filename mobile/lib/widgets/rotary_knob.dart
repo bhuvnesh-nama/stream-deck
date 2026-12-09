@@ -1,10 +1,11 @@
 import 'dart:math' as math;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/deck_theme.dart';
 
 /// A hardware-style rotary volume knob that turns smoothly as you
-/// rotate your finger around its circle.
+/// rotate your finger around its circle without PageView stealing the drag.
 class RotaryKnob extends StatefulWidget {
   const RotaryKnob({
     super.key,
@@ -37,12 +38,10 @@ class _RotaryKnobState extends State<RotaryKnob> {
 
   static const double _startAngle = 135 * math.pi / 180;
   static const double _sweepAngle = 270 * math.pi / 180;
-  // Slightly faster than 1:1 (~240 deg turn = full 0% -> 100%)
-  static const double _turnSpanRad = 1.35 * math.pi;
 
   void _emitValue(double next) {
     final clamped = next.clamp(0.0, 1.0);
-    final step = (clamped * 20).round();
+    final step = (clamped * 25).round();
     if (step != _lastHapticStep) {
       _lastHapticStep = step;
       HapticFeedback.selectionClick();
@@ -55,7 +54,7 @@ class _RotaryKnobState extends State<RotaryKnob> {
     final center = Offset(size.width / 2, size.height / 2);
     final offset = details.localPosition - center;
     _lastAngle = math.atan2(offset.dy, offset.dx);
-    _lastHapticStep = (widget.value * 20).round();
+    _lastHapticStep = (widget.value * 25).round();
   }
 
   void _onPanUpdate(DragUpdateDetails details, Size size) {
@@ -63,7 +62,7 @@ class _RotaryKnobState extends State<RotaryKnob> {
     final center = Offset(size.width / 2, size.height / 2);
     final offset = details.localPosition - center;
 
-    if (offset.distance >= 6.0 && _lastAngle != null) {
+    if (offset.distance >= 4.0 && _lastAngle != null) {
       final angle = math.atan2(offset.dy, offset.dx);
       var diff = angle - _lastAngle!;
       if (diff > math.pi) diff -= 2 * math.pi;
@@ -71,12 +70,12 @@ class _RotaryKnobState extends State<RotaryKnob> {
       _lastAngle = angle;
 
       if (diff.abs() < 1.2) {
-        _emitValue(widget.value + (diff / _turnSpanRad));
+        _emitValue(widget.value + (diff / _sweepAngle));
       }
       return;
     }
 
-    _emitValue(widget.value - (details.delta.dy / 110.0));
+    _emitValue(widget.value - (details.delta.dy / 100.0));
   }
 
   void _onPanEnd(DragEndDetails _) {
@@ -94,12 +93,26 @@ class _RotaryKnobState extends State<RotaryKnob> {
         final size = Size(side, side);
 
         return Center(
-          child: GestureDetector(
+          child: RawGestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: widget.isLocked ? null : widget.onTapCenter,
-            onPanStart: (d) => _onPanStart(d, size),
-            onPanUpdate: (d) => _onPanUpdate(d, size),
-            onPanEnd: _onPanEnd,
+            gestures: <Type, GestureRecognizerFactory>{
+              _EagerPanGestureRecognizer:
+                  GestureRecognizerFactoryWithHandlers<_EagerPanGestureRecognizer>(
+                () => _EagerPanGestureRecognizer(),
+                (_EagerPanGestureRecognizer instance) {
+                  instance.onStart = (d) => _onPanStart(d, size);
+                  instance.onUpdate = (d) => _onPanUpdate(d, size);
+                  instance.onEnd = _onPanEnd;
+                },
+              ),
+              TapGestureRecognizer:
+                  GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+                () => TapGestureRecognizer(),
+                (TapGestureRecognizer instance) {
+                  instance.onTap = widget.isLocked ? null : widget.onTapCenter;
+                },
+              ),
+            },
             child: SizedBox(
               width: side,
               height: side,
@@ -122,7 +135,7 @@ class _RotaryKnobState extends State<RotaryKnob> {
                           widget.isActive
                               ? widget.centerIcon
                               : Icons.volume_off_rounded,
-                          size: (side * 0.16).clamp(12.0, 22.0),
+                          size: (side * 0.16).clamp(11.0, 20.0),
                           color: activeColor,
                         ),
                         const SizedBox(height: 1),
@@ -131,8 +144,8 @@ class _RotaryKnobState extends State<RotaryKnob> {
                         widget.isActive ? '$percent%' : 'MUTE',
                         style: TextStyle(
                           fontSize: widget.compact
-                              ? (side * 0.18).clamp(9.0, 12.0)
-                              : (side * 0.15).clamp(11.0, 18.0),
+                              ? (side * 0.19).clamp(9.0, 12.0)
+                              : (side * 0.16).clamp(10.0, 16.0),
                           fontWeight: FontWeight.w800,
                           color: widget.isActive
                               ? DeckTheme.textPrimary
@@ -149,6 +162,16 @@ class _RotaryKnobState extends State<RotaryKnob> {
         );
       },
     );
+  }
+}
+
+/// Immediately claims the gesture arena so ancestor PageView never steals
+/// horizontal/circular finger movement around the volume knob.
+class _EagerPanGestureRecognizer extends PanGestureRecognizer {
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
   }
 }
 
@@ -206,7 +229,6 @@ class _RotaryKnobPainter extends CustomPainter {
     final knobRadius = radius - (compact ? 9 : 14);
     if (knobRadius <= 4) return;
 
-    // Dark Neumorphic dual opposing shadows on the dial
     final lightShadow = Paint()
       ..color = DeckTheme.neuLightShadow.withValues(alpha: 0.75)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7);
@@ -225,7 +247,6 @@ class _RotaryKnobPainter extends CustomPainter {
       darkShadow,
     );
 
-    // Sculpted neumorphic dial surface
     final bodyRect = Rect.fromCircle(center: center, radius: knobRadius);
     final bodyPaint = Paint()
       ..shader = const LinearGradient(

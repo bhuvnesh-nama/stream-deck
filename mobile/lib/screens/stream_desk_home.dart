@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import '../models/deck_models.dart';
 import '../services/deck_connection_service.dart';
 import '../services/deck_storage_service.dart';
@@ -22,7 +23,8 @@ class StreamDeskHome extends StatefulWidget {
   State<StreamDeskHome> createState() => _StreamDeskHomeState();
 }
 
-class _StreamDeskHomeState extends State<StreamDeskHome> {
+class _StreamDeskHomeState extends State<StreamDeskHome>
+    with WidgetsBindingObserver {
   final _connection = DeckConnectionService();
   final _storage = DeckStorageService();
   final _ipController = TextEditingController();
@@ -58,6 +60,7 @@ class _StreamDeskHomeState extends State<StreamDeskHome> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _pageController = PageController();
     _loadSavedPages();
 
@@ -83,8 +86,8 @@ class _StreamDeskHomeState extends State<StreamDeskHome> {
       });
     });
 
-    _ackSub = _connection.ackStream.listen((msg) {
-      if (mounted) _showHud(msg, color: DeckTheme.activeGreen);
+    _ackSub = _connection.ackStream.listen((_) {
+      // Keep app launches silent without bottom toast clutter
     });
 
     _layoutSub = _connection.layoutStream.listen((rawKeys) {
@@ -611,7 +614,16 @@ class _StreamDeskHomeState extends State<StreamDeskHome> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      WakelockPlus.enable();
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _hudTimer?.cancel();
     _statusSub?.cancel();
     _telemetrySub?.cancel();
@@ -631,7 +643,19 @@ class _StreamDeskHomeState extends State<StreamDeskHome> {
       final currentPage = _pages[_currentPageIndex];
       return Scaffold(
         backgroundColor: DeckTheme.chassisBg,
-        body: GestureDetector(
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment(-0.2, -0.35),
+              radius: 1.25,
+              colors: [
+                Color(0xFF232734),
+                Color(0xFF1A1D26),
+                Color(0xFF12141B),
+              ],
+            ),
+          ),
+          child: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onLongPress: _isEditMode
               ? null
@@ -817,13 +841,26 @@ class _StreamDeskHomeState extends State<StreamDeskHome> {
             ],
           ),
         ),
+        ),
       );
     }
 
     // Unpaired: clean landscape Connect-with-Code screen
     return Scaffold(
       backgroundColor: DeckTheme.chassisBg,
-      body: Center(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(-0.2, -0.35),
+            radius: 1.25,
+            colors: [
+              Color(0xFF232734),
+              Color(0xFF1A1D26),
+              Color(0xFF12141B),
+            ],
+          ),
+        ),
+        child: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           child: ConstrainedBox(
@@ -964,6 +1001,7 @@ class _StreamDeskHomeState extends State<StreamDeskHome> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

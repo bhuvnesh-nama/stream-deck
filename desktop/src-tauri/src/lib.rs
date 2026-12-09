@@ -403,26 +403,85 @@ async fn push_log(state: &SharedState, app: &AppHandle, category: &str, message:
 }
 
 #[cfg(target_os = "windows")]
+mod win32_native {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut std::ffi::c_void,
+            lp_operation: *const u16,
+            lp_file: *const u16,
+            lp_parameters: *const u16,
+            lp_directory: *const u16,
+            n_show_cmd: i32,
+        ) -> isize;
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn keybd_event(b_vk: u8, b_scan: u8, dw_flags: u32, dw_extra_info: usize);
+    }
+
+    #[link(name = "winmm")]
+    extern "system" {
+        fn mciSendStringW(
+            lpsz_command: *const u16,
+            lpsz_return_string: *mut u16,
+            cch_return: u32,
+            hwnd_callback: *mut std::ffi::c_void,
+        ) -> u32;
+    }
+
+    fn to_wide(s: &str) -> Vec<u16> {
+        OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+    }
+
+    pub fn shell_open(target: &str) {
+        let op = to_wide("open");
+        let file = to_wide(target);
+        unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                op.as_ptr(),
+                file.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                1, // SW_SHOWNORMAL
+            );
+        }
+    }
+
+    pub fn tap_vk(vk_code: u8) {
+        unsafe {
+            keybd_event(vk_code, 0, 0, 0);
+            keybd_event(vk_code, 0, 2, 0); // KEYEVENTF_KEYUP
+        }
+    }
+
+    pub fn play_audio(path: &str) {
+        let alias = "sd_sfx";
+        let close_cmd = to_wide(&format!("close {}", alias));
+        let open_cmd = to_wide(&format!("open \"{}\" alias {}", path, alias));
+        let play_cmd = to_wide(&format!("play {} from 0", alias));
+        unsafe {
+            mciSendStringW(close_cmd.as_ptr(), std::ptr::null_mut(), 0, std::ptr::null_mut());
+            if mciSendStringW(open_cmd.as_ptr(), std::ptr::null_mut(), 0, std::ptr::null_mut()) == 0 {
+                mciSendStringW(play_cmd.as_ptr(), std::ptr::null_mut(), 0, std::ptr::null_mut());
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
 fn tap_windows_vk(vk_code: u8) {
-    let ps = format!(
-        "$c = @'\nusing System;\nusing System.Runtime.InteropServices;\npublic class K {{\n  [DllImport(\"user32.dll\")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);\n  public static void Tap(byte k) {{ keybd_event(k,0,0,UIntPtr.Zero); keybd_event(k,0,2,UIntPtr.Zero); }}\n}}\n'@\nAdd-Type -TypeDefinition $c\n[K]::Tap({})",
-        vk_code
-    );
-    let _ = Command::new("powershell")
-        .args(["-NoProfile", "-Command", &ps])
-        .spawn();
+    win32_native::tap_vk(vk_code);
 }
 
 #[cfg(target_os = "windows")]
 fn play_audio_file(path: &str) {
-    let escaped = path.replace('\'', "''");
-    let ps = format!(
-        "Add-Type -AssemblyName PresentationCore; $p = New-Object System.Windows.Media.MediaPlayer; $p.Open([Uri]::new('{}')); $p.Play(); Start-Sleep -Seconds 6",
-        escaped
-    );
-    let _ = Command::new("powershell")
-        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
-        .spawn();
+    win32_native::play_audio(path);
 }
 
 #[cfg(target_os = "windows")]
@@ -446,11 +505,7 @@ fn detect_active_window() -> String {
 fn launch_windows_target(trimmed: &str) {
     #[cfg(target_os = "windows")]
     {
-        let escaped = trimmed.replace('\'', "''");
-        let ps = format!("Start-Process -FilePath '{}'", escaped);
-        let _ = Command::new("powershell")
-            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
-            .spawn();
+        win32_native::shell_open(trimmed);
     }
 }
 
@@ -582,7 +637,35 @@ pub struct InstalledAppInfo {
 
 #[cfg(target_os = "windows")]
 fn extract_windows_icon_base64(path: &str) -> Option<String> {
-    let escaped = path.replace('\'', "''");
+    let trimmed = path.trim();
+    let escaped = trimmed.replace('\'', "''");
+    // If it's a web URL (e.g. https://youtube.com), download its high-res icon
+    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        let ps = format!(
+            r#"
+try {{
+  $uri = [Uri]'{}'
+  $iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=$($uri.Host)"
+  $bytes = (Invoke-WebRequest -Uri $iconUrl -UseBasicParsing -TimeoutSec 4).Content
+  if ($bytes.Length -gt 0) {{
+    $b64 = [Convert]::ToBase64String($bytes)
+    Write-Output "data:image/png;base64,$b64"
+  }}
+}} catch {{}}
+"#,
+            escaped
+        );
+        let out = Command::new("powershell")
+            .args(["-NoProfile", "-Command", &ps])
+            .output()
+            .ok()?;
+        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if s.starts_with("data:image/png;base64,") {
+            return Some(s);
+        }
+        return None;
+    }
+
     let ps = format!(
         r#"
 Add-Type -AssemblyName System.Drawing
@@ -591,6 +674,13 @@ if ($p -like '*.lnk') {{
   $sh = New-Object -ComObject WScript.Shell
   $target = $sh.CreateShortcut($p).TargetPath
   if ($target -and (Test-Path $target)) {{ $p = $target }}
+}} elseif ($p -like '*.url') {{
+  $iconLine = Get-Content $p -ErrorAction SilentlyContinue | Where-Object {{ $_ -match '^IconFile=' }} | Select-Object -First 1
+  if ($iconLine) {{ $p = $iconLine -replace '^IconFile=','' }}
+}}
+if (-not (Test-Path $p)) {{
+  $cmd = Get-Command $p -ErrorAction SilentlyContinue
+  if ($cmd) {{ $p = $cmd.Source }}
 }}
 if (Test-Path $p) {{
   $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($p)
@@ -804,8 +894,21 @@ fn broadcast_layout(guard: &CompanionInner) {
 async fn save_key(
     state: State<'_, SharedState>,
     app: AppHandle,
-    key: DeckKeyConfig,
+    mut key: DeckKeyConfig,
 ) -> Result<Vec<DeckKeyConfig>, String> {
+    #[cfg(target_os = "windows")]
+    if key.icon_data.is_none() {
+        if let Some(app_target) = key.target.strip_prefix("App:") {
+            let trimmed = app_target.trim().to_string();
+            if !trimmed.is_empty() {
+                key.icon_data = tokio::task::spawn_blocking(move || extract_windows_icon_base64(&trimmed))
+                    .await
+                    .ok()
+                    .flatten();
+            }
+        }
+    }
+
     let keys = {
         let mut guard = state.lock().await;
         if let Some(existing) = guard.keys.iter_mut().find(|k| k.id == key.id) {

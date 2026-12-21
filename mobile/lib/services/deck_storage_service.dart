@@ -8,6 +8,45 @@ import '../models/deck_models.dart';
 class DeckStorageService {
   static const _pagesKey = 'stream_desk_pages_v1';
 
+  static const List<IconData> _knownIcons = [
+    Icons.volume_up_rounded,
+    Icons.volume_down_rounded,
+    Icons.volume_off_rounded,
+    Icons.mic_rounded,
+    Icons.mic_off_rounded,
+    Icons.headphones_rounded,
+    Icons.play_arrow_rounded,
+    Icons.play_circle_filled_rounded,
+    Icons.skip_next_rounded,
+    Icons.skip_previous_rounded,
+    Icons.podcasts_rounded,
+    Icons.fiber_manual_record_rounded,
+    Icons.videocam_rounded,
+    Icons.public_rounded,
+    Icons.music_note_rounded,
+    Icons.forum_rounded,
+    Icons.sports_esports_rounded,
+    Icons.camera_alt_rounded,
+    Icons.terminal_rounded,
+    Icons.bolt_rounded,
+    Icons.wb_sunny_rounded,
+    Icons.layers_rounded,
+    Icons.apps_rounded,
+    Icons.campaign_rounded,
+    Icons.keyboard_rounded,
+    LucideIcons.home,
+    LucideIcons.layoutGrid,
+    LucideIcons.zap,
+  ];
+
+  static IconData _resolveConstIcon(int? codePoint) {
+    if (codePoint == null) return Icons.bolt_rounded;
+    for (final icon in _knownIcons) {
+      if (icon.codePoint == codePoint) return icon;
+    }
+    return Icons.bolt_rounded;
+  }
+
   Future<List<DeckPage>?> loadPages() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -58,8 +97,6 @@ class DeckStorageService {
       'id': item.id,
       'title': item.title,
       'iconCodePoint': item.icon.codePoint,
-      'iconFontFamily': item.icon.fontFamily,
-      'iconFontPackage': item.icon.fontPackage,
       'iconName': item.iconName,
       'iconBytes': item.iconBytes != null ? base64Encode(item.iconBytes!) : null,
       'accentColor': item.accentColor.toARGB32(),
@@ -77,15 +114,7 @@ class DeckStorageService {
       orElse: () => DeckItemType.button,
     );
     final codePoint = (m['iconCodePoint'] as num?)?.toInt();
-    final fontFamily = m['iconFontFamily']?.toString();
-    final fontPackage = m['iconFontPackage']?.toString();
-    final icon = codePoint != null
-        ? IconData(
-            codePoint,
-            fontFamily: fontFamily,
-            fontPackage: fontPackage,
-          )
-        : LucideIcons.zap;
+    final icon = _resolveConstIcon(codePoint);
 
     final rawBytes = m['iconBytes']?.toString();
     final bytes = rawBytes != null && rawBytes.isNotEmpty
@@ -106,4 +135,3 @@ class DeckStorageService {
     );
   }
 }
-

@@ -273,6 +273,18 @@ fn default_sounds() -> Vec<SoundClip> {
 }
 
 fn config_path() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        let dir = PathBuf::from(appdata).join("com.streamdesk.desktop");
+        let _ = fs::create_dir_all(&dir);
+        return dir.join(CONFIG_FILE);
+    }
+    #[cfg(not(target_os = "windows"))]
+    if let Ok(home) = std::env::var("HOME") {
+        let dir = PathBuf::from(home).join(".config").join("stream_desk");
+        let _ = fs::create_dir_all(&dir);
+        return dir.join(CONFIG_FILE);
+    }
     PathBuf::from(CONFIG_FILE)
 }
 

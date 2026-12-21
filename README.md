@@ -36,6 +36,12 @@ stream-deck/
   - **Phone Layout Editor:** Add/edit/delete phone keys, paste (`Ctrl+V`) or upload custom icons, **Browse App (`.exe`)**, or pick from **Installed Windows Apps** — auto-syncs to paired phones.
   - **Macros & Soundboard:** Bind keys to PC apps, `SendKeys` hotkeys, HTTP webhooks, PowerShell scripts, or local `.mp3`/`.wav` sound clips.
 
+## Downloads & GitHub Auto-Build
+
+Every push to `main` / `master` automatically builds both installers via [release.yml](file:///e:/Projects/stream-deck/.github/workflows/release.yml):
+- **Android APK:** `StreamDeck-Android.apk` (under **Actions → Artifacts**, or **Releases** when pushing a `v*` tag like `v1.0.0`).
+- **Windows Desktop Installer:** `Stream Deck_1.0.0_x64-setup.exe` (NSIS installer with **custom install path** selection — choose any folder like `D:\Apps\StreamDeck`) and `.msi`.
+
 ## Getting Started
 
 ### 1. Run the Desktop Companion (`desktop/`)
